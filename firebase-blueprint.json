@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "Exercise": {
+      "title": "Exercise",
+      "description": "Exercice du programme de musculation avec règles individuelles de surcharge progressive",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID Firebase Auth du propriétaire",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Nom de l'exercice",
+          "maxLength": 80
+        },
+        "muscleGroup": {
+          "type": "string",
+          "description": "Groupe musculaire principal",
+          "maxLength": 40
+        },
+        "order": {
+          "type": "number",
+          "description": "Ordre d'affichage dans le programme (0 à 500)"
+        },
+        "progressionMode": {
+          "type": "string",
+          "description": "Mode de surcharge progressive",
+          "enum": ["double", "linear", "manual"]
+        },
+        "weightStep": {
+          "type": "number",
+          "description": "Pas d'incrément de charge en kg (ex. 0.5, 1, 2, 2.5, 5)"
+        },
+        "targetSets": {
+          "type": "number",
+          "description": "Nombre de séries cible par défaut (1 à 20)"
+        },
+        "minReps": {
+          "type": "number",
+          "description": "Borne basse de répétitions cible (1 à 100)"
+        },
+        "maxReps": {
+          "type": "number",
+          "description": "Borne haute de répétitions cible (1 à 100)"
+        },
+        "isBodyweight": {
+          "type": "boolean",
+          "description": "Indique un exercice au poids du corps"
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Indique si l'exercice est archivé"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notes techniques ou réglages machine",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Horodatage de création en millisecondes"
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Horodatage de dernière modification en millisecondes"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "muscleGroup",
+        "order",
+        "progressionMode",
+        "weightStep",
+        "targetSets",
+        "minReps",
+        "maxReps",
+        "isBodyweight",
+        "archived",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkoutLog": {
+      "title": "WorkoutLog",
+      "description": "Enregistrement hebdomadaire des séries, répétitions et charges pour un exercice donné",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID Firebase Auth du propriétaire",
+          "maxLength": 128
+        },
+        "exerciseId": {
+          "type": "string",
+          "description": "Identifiant de l'exercice associé",
+          "maxLength": 128
+        },
+        "weekNumber": {
+          "type": "number",
+          "description": "Numéro de semaine (1 à 520, ex. 1 pour S1)"
+        },
+        "status": {
+          "type": "string",
+          "description": "Statut de la séance pour cet exercice",
+          "enum": ["planned", "completed", "deload", "skipped"]
+        },
+        "sets": {
+          "type": "array",
+          "description": "Liste ordonnée des séries effectuées (0 à 20 entrées de {reps, weight})",
+          "items": {
+            "type": "object",
+            "properties": {
+              "reps": {
+                "type": "number"
+              },
+              "weight": {
+                "type": "number"
+              }
+            },
+            "required": ["reps", "weight"]
+          }
+        },
+        "notes": {
+          "type": "string",
+          "description": "Remarques sur la semaine (ressenti, fatigue, matériel)",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Horodatage de dernière modification en millisecondes"
+        }
+      },
+      "required": [
+        "ownerId",
+        "exerciseId",
+        "weekNumber",
+        "status",
+        "sets",
+        "notes",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/exercises/{exerciseId}": {
+      "schema": "Exercise",
+      "description": "Exercices du programme appartenant à un utilisateur (filtrés par ownerId)"
+    },
+    "/workoutLogs/{logId}": {
+      "schema": "WorkoutLog",
+      "description": "Entrées hebdomadaires de performance appartenant à un utilisateur (filtrées par ownerId)"
+    }
+  }
+}

@@ -1,0 +1,174 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection exercises (ID: <uidPrefix>_ex_<slug>)
+//    - ownerId: string (required, immutable, 1..128, == request.auth.uid on create)
+//    - name: string (required, 1..80)
+//    - muscleGroup: string (required, 1..40)
+//    - order: number (required, 0..500)
+//    - progressionMode: string (required, in ['double', 'linear', 'manual'])
+//    - weightStep: number (required, 0.25..25)
+//    - targetSets: number (required, 1..20)
+//    - minReps: number (required, 1..100)
+//    - maxReps: number (required, minReps..100)
+//    - isBodyweight: bool (required)
+//    - archived: bool (required)
+//    - notes: string (required, 0..500)
+//    - createdAt: number (required, immutable, > 0)
+//    - updatedAt: number (required, > 0)
+//
+// 2. Collection workoutLogs (ID: <uidPrefix>_log_<exerciseId>_s<weekNumber>)
+//    - ownerId: string (required, immutable, 1..128, == request.auth.uid on create)
+//    - exerciseId: string (required, immutable, 1..128, references owned exercise)
+//    - weekNumber: number (required, immutable, 1..520)
+//    - status: string (required, in ['planned', 'completed', 'deload', 'skipped'])
+//    - sets: list (required, 0..20 items of {reps: 0..200, weight: 0..1000})
+//    - notes: string (required, 0..500)
+//    - updatedAt: number (required, > 0)
+//
+// Access Matrix:
+// - Collection exercises:
+//     get, list: owner only (resource.data.ownerId == request.auth.uid)
+//     create: authenticated user with request.resource.data.ownerId == request.auth.uid and valid schema
+//     update: owner only with valid schema and immutable ['ownerId', 'createdAt']
+//     delete: owner only
+// - Collection workoutLogs:
+//     get, list: owner only (resource.data.ownerId == request.auth.uid)
+//     create: authenticated user with request.resource.data.ownerId == request.auth.uid,
+//             referencing an existing exercise owned by request.auth.uid, and valid schema
+//     update: owner only with valid schema and immutable ['ownerId', 'exerciseId', 'weekNumber']
+//     delete: owner only
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function isCreatingOwnDoc() {
+      return isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidSetItem(item) {
+      return item is map
+        && item.keys().hasAll(['reps', 'weight'])
+        && item.keys().hasOnly(['reps', 'weight'])
+        && item.reps is number
+        && item.reps >= 0
+        && item.reps <= 200
+        && item.weight is number
+        && item.weight >= 0
+        && item.weight <= 1000;
+    }
+
+    function isValidExercise(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'muscleGroup', 'order', 'progressionMode',
+          'weightStep', 'targetSets', 'minReps', 'maxReps', 'isBodyweight',
+          'archived', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'muscleGroup', 'order', 'progressionMode',
+          'weightStep', 'targetSets', 'minReps', 'maxReps', 'isBodyweight',
+          'archived', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.muscleGroup is string
+        && data.muscleGroup.size() >= 1
+        && data.muscleGroup.size() <= 40
+        && data.order is number
+        && data.order >= 0
+        && data.order <= 500
+        && data.progressionMode in ['double', 'linear', 'manual']
+        && data.weightStep is number
+        && data.weightStep >= 0.25
+        && data.weightStep <= 25
+        && data.targetSets is number
+        && data.targetSets >= 1
+        && data.targetSets <= 20
+        && data.minReps is number
+        && data.minReps >= 1
+        && data.minReps <= 100
+        && data.maxReps is number
+        && data.maxReps >= data.minReps
+        && data.maxReps <= 100
+        && data.isBodyweight is bool
+        && data.archived is bool
+        && data.notes is string
+        && data.notes.size() <= 500
+        && data.createdAt is number
+        && data.createdAt > 0
+        && data.updatedAt is number
+        && data.updatedAt > 0;
+    }
+
+    function isValidWorkoutLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'exerciseId', 'weekNumber', 'status',
+          'sets', 'notes', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'exerciseId', 'weekNumber', 'status',
+          'sets', 'notes', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.exerciseId is string
+        && data.exerciseId.size() >= 1
+        && data.exerciseId.size() <= 128
+        && data.weekNumber is number
+        && data.weekNumber >= 1
+        && data.weekNumber <= 520
+        && data.status in ['planned', 'completed', 'deload', 'skipped']
+        && data.sets is list
+        && data.sets.size() <= 20
+        && (data.sets.size() == 0 || isValidSetItem(data.sets[0]))
+        && (data.sets.size() <= 1 || isValidSetItem(data.sets[data.sets.size() - 1]))
+        && data.notes is string
+        && data.notes.size() <= 500
+        && data.updatedAt is number
+        && data.updatedAt > 0;
+    }
+
+    function ownsReferencedExercise(exerciseId) {
+      return exists(/databases/$(database)/documents/exercises/$(exerciseId))
+        && get(/databases/$(database)/documents/exercises/$(exerciseId)).data.ownerId == request.auth.uid;
+    }
+
+    match /exercises/{exerciseId} {
+      allow get, list: if isDocOwner();
+      allow create: if isCreatingOwnDoc()
+        && isValidExercise(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidExercise(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isDocOwner();
+    }
+
+    match /workoutLogs/{logId} {
+      allow get, list: if isDocOwner();
+      allow create: if isCreatingOwnDoc()
+        && isValidWorkoutLog(request.resource.data)
+        && ownsReferencedExercise(request.resource.data.exerciseId);
+      allow update: if isDocOwner()
+        && isValidWorkoutLog(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'exerciseId', 'weekNumber']);
+      allow delete: if isDocOwner();
+    }
+  }
+}
